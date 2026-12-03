@@ -42,10 +42,11 @@ button:focus-visible{outline:3px solid #ffd36b;outline-offset:3px}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
 .boss{background:#2b0a0d;color:#ffd36b;box-shadow:0 5px 0 #000}
 .sb{width:min(560px,100%,calc((100svh - 300px)*.75));min-width:min(300px,100%);margin:14px auto 0;padding:12px 14px 10px;border-radius:18px;background:#0b0606;
-  box-shadow:0 0 0 5px #7a0a10,0 0 0 7px #ffe3e0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;row-gap:2px}
+  box-shadow:0 0 0 5px #7a0a10,0 0 0 7px #ffe3e0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;row-gap:2px;container-type:inline-size}
+.sb>div{overflow:hidden;white-space:nowrap}
 .sb span{font-size:13px;color:#e9c0bd}
-.sb b{font:clamp(30px,6vw,44px)/1.05 Bungee,sans-serif;color:#ff3b2f;text-shadow:0 0 12px rgba(255,42,26,.7);font-variant-numeric:tabular-nums}
-.sb .mid b{font-size:clamp(38px,8vw,56px)}
+.sb b{font:clamp(18px,8cqi,38px)/1.1 Bungee,sans-serif;letter-spacing:-.02em;color:#ff3b2f;text-shadow:0 0 12px rgba(255,42,26,.7);font-variant-numeric:tabular-nums}
+.sb .mid b{font-size:clamp(22px,10cqi,48px)}
 .sb i{grid-column:1/-1;font-style:normal;font-weight:900;font-size:14px;min-height:21px;color:#ffd36b}
 .ghost{background:transparent;color:#fff;box-shadow:none;border:2px solid var(--line);font-size:16px}
 aside h2{font-weight:900;font-size:20px;margin:0 0 8px}
