@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>線上投籃機</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Noto+Sans+TC:wght@500;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud, cheerful arcade — the machine at the back of the game center.
+   IDEA: a real pop-a-shot cabinet: caged lane, wood ramp, LED scoreboard with chasing bulbs.
+   PICTURE: the cabinet itself, drawn in perspective on canvas; flick the ball into the hoop.
+   COLOUR and TYPE: cabinet red dominant, white support, orange ball accent; Noto Sans TC 900 + Bungee digits.
+   LAYOUT: modest title, cabinet as the hero, rules and live stats beside it; stacks under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#c3141d,#3d070b);--ink:#fff;--soft:light-dark(#ffd9d6,#e9b3b0);--line:rgba(255,255,255,.28)}
+:root{--deep:light-dark(#8e0c13,#220406)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;
+  background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 18px,transparent 18px 36px)}
+.band{padding:clamp(18px,3vw,36px) max(5vw,16px) 8px;max-width:1240px;margin:0 auto}
+h1{font-weight:900;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0;letter-spacing:.04em;text-wrap:balance}
+header p{margin:8px 0 0;color:var(--soft);max-width:60ch}
+.wrap{display:grid;grid-template-columns:minmax(0,auto) minmax(0,320px);gap:clamp(20px,3vw,44px);align-items:start;justify-content:center;
+  padding:16px max(5vw,16px) 48px;max-width:1240px;margin:0 auto}
+.cab{position:relative;width:min(560px,100%,calc((100svh - 190px)*.75));min-width:min(300px,100%);margin:0 auto;border-radius:26px;padding:12px;
+  background:linear-gradient(180deg,#e2262f,#9b0d15 60%,#6d070c);box-shadow:0 0 0 2px #ffe3e0 inset,0 24px 50px rgba(0,0,0,.35),0 0 0 6px var(--deep)}
+canvas{display:block;width:100%;aspect-ratio:3/4;border-radius:16px;background:#140a0b;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.ov{position:absolute;inset:12px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:24px;
+  background:rgba(20,6,8,.78);backdrop-filter:blur(3px)}
+.ov[hidden]{display:none}
+.ov h2{margin:0;font-weight:900;font-size:clamp(28px,6vw,44px);line-height:1.05}
+.ov .big{font:clamp(56px,14vw,96px)/1 Bungee,sans-serif;color:#ff4a3d;text-shadow:0 0 18px rgba(255,60,40,.6)}
+.ov p{margin:0;color:#f3d6d4;max-width:30ch}
+.rec{color:#ffd36b;font-weight:900}
+button{font:900 18px/1 "Noto Sans TC",sans-serif;min-height:48px;padding:0 26px;border-radius:999px;border:0;cursor:pointer;color:#7a0a10;background:#fff;
+  box-shadow:0 5px 0 #f1b9b5;transition:transform .08s}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #f1b9b5}
+button:focus-visible{outline:3px solid #ffd36b;outline-offset:3px}
+.go{font-size:20px;min-height:56px;padding:0 34px;background:#ff8a2a;color:#3a0b02;box-shadow:0 5px 0 #b8510f}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.ghost{background:transparent;color:#fff;box-shadow:none;border:2px solid var(--line);font-size:16px}
+aside h2{font-weight:900;font-size:20px;margin:0 0 8px}
+aside section{padding:18px 0;border-top:2px solid var(--line)}
+aside section:first-child{border-top:0;padding-top:4px}
+aside ul{margin:0;padding-left:1.1em;color:var(--soft)}aside li{margin:4px 0}
+kbd{font:600 13px/1 system-ui;background:rgba(255,255,255,.16);border:1px solid var(--line);border-radius:6px;padding:3px 6px;color:#fff}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:0}
+.stats div{display:flex;flex-direction:column}
+.stats dt{font-size:14px;color:var(--soft)}
+.stats dd{margin:0;font:28px/1.1 Bungee,sans-serif;font-variant-numeric:tabular-nums}
+.best dd{color:#ffd36b}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}aside{max-width:560px;width:100%;margin:0 auto}}
+@media(max-width:600px){.cab{padding:8px;border-radius:20px}.ov{inset:8px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>線上投籃機</h1>
+  <p>六十秒內投進越多越好。按住球往籃框甩出去，甩得越快飛得越遠。</p>
+</header>
+<main class="wrap">
+  <div>
+    <div class="cab">
+      <canvas id="c" aria-label="投籃機遊戲畫面"></canvas>
+      <div class="ov" id="ov">
+        <h2 id="ovT">準備好了嗎？</h2>
+        <div class="big" id="ovS" hidden>0</div>
+        <p id="ovP">用滑鼠或手指往上甩球；鍵盤可按住空白鍵蓄力，放開投籃。</p>
+        <p class="rec" id="ovR" hidden>新紀錄！</p>
+        <button class="go" id="go">投幣開始</button>
+      </div>
+    </div>
+    <div class="row">
+      <button class="ghost" id="mute" aria-pressed="false">音效：開</button>
+      <button class="ghost" id="restart">重新開始</button>
+    </div>
+  </div>
+  <aside>
+    <section>
+      <h2>怎麼玩</h2>
+      <ul>
+        <li>在畫面上按住、往上甩動後放開，球就會飛出去。往左右偏可以調方向。</li>
+        <li>鍵盤：按住 <kbd>空白鍵</kbd> 蓄力，<kbd>←</kbd> <kbd>→</kbd> 瞄準，放開出手。<kbd>Enter</kbd> 開始。</li>
+      </ul>
+    </section>
+    <section>
+      <h2>計分</h2>
+      <ul>
+        <li>每球 2 分，最後 15 秒每球 3 分。</li>
+        <li>連進 3 球進入火球模式，每球再加 1 分，失手就熄火。</li>
+        <li>過了 30 秒，籃框會開始左右移動。</li>
+      </ul>
+    </section>
+    <section>
+      <h2>本局</h2>
+      <dl class="stats">
+        <div><dt>出手</dt><dd id="sShots">0</dd></div>
+        <div><dt>命中率</dt><dd id="sPct">0%</dd></div>
+        <div><dt>最長連進</dt><dd id="sStreak">0</dd></div>
+        <div class="best"><dt>最高分</dt><dd id="sBest">0</dd></div>
+      </dl>
+    </section>
+  </aside>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=9.8,D=3,HR=2.3,RR=0.23,BR=0.12,BBZ=D+RR+0.13,BW=0.62,BB0=2.06,BB1=2.95,ZB=3.6,XW=1,Y0=0.9,Z0=0,CAMY=1.5,CAMZ=-1.5,RATIO=2.2,COOL=0.32;
+let W=0,H=0,f=0,cx=0,hy=0;
+function size(){const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);f=H*0.9;cx=W/2;hy=H*0.54}
+const ro=new ResizeObserver(size);ro.observe(cv);size();
+const P=(x,y,z)=>{const k=f/(z-CAMZ);return{x:cx+x*k,y:hy-(y-CAMY)*k,k}};
+
+/* ---------- sound ---------- */
+let ac=null,muted=false;
+function A(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume().catch(()=>{});return ac}
+function tone(fr,du,type,vol,slide){if(!ac||muted)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(fr,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+du);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+du);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+du)}
+function noise(du,vol,fq){if(!ac||muted)return;const t=ac.currentTime,n=Math.floor(ac.sampleRate*du),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;fl.type='bandpass';fl.frequency.value=fq;g.gain.value=vol;s.connect(fl).connect(g).connect(ac.destination);s.start(t)}
+const sfx={
+  toss:()=>noise(.12,.25,900),
+  rim:()=>{tone(540,.2,'square',.06);tone(810,.14,'triangle',.06)},
+  board:()=>tone(150,.16,'triangle',.3,70),
+  bounce:v=>tone(105,.12,'sine',Math.min(.35,v*.07)),
+  swish:()=>{noise(.28,.5,3200);tone(880,.12,'triangle',.08);setTimeout(()=>tone(1320,.16,'triangle',.08),90)},
+  beep:()=>tone(1000,.12,'square',.07),
+  buzz:()=>{tone(130,.9,'sawtooth',.18);tone(134,.9,'square',.08)}
+};
+
+/* ---------- state ---------- */
+let state='idle',time=60,elapsed=0,score=0,shots=0,makes=0,streak=0,bestStreak=0,moving=false,hx=0,cool=0,netKick=0,flash=0,clock=0;
+let balls=[],pops=[],charging=false,pw=0,pdir=1,aimK=0,kbUsed=false,best=0;
+try{best=+localStorage.getItem('hoop-best')||0}catch(e){}
+const vzIdeal=Math.sqrt(G*D*D/(2*(Y0+RATIO*D-HR)));
+function stats(){$('sShots').textContent=shots;$('sPct').textContent=(shots?Math.round(makes/shots*100):0)+'%';$('sStreak').textContent=bestStreak;$('sBest').textContent=best}
+stats();
+function pop(txt,big){pops.push({txt,t:0,big:!!big})}
+
+function start(){
+  A();state='play';time=60;elapsed=0;score=shots=makes=streak=bestStreak=0;moving=false;balls=[];pops=[];cool=0;charging=false;aimK=0;
+  $('ov').hidden=true;stats();cv.focus({preventScroll:true});pop('開始！',1);
+}
+function end(){
+  state='over';charging=false;sfx.buzz();
+  const rec=score>best&&score>0;if(rec){best=score;try{localStorage.setItem('hoop-best',best)}catch(e){}}
+  stats();
+  setTimeout(()=>{
+    $('ovT').textContent='時間到！';$('ovS').hidden=false;$('ovS').textContent=score;
+    $('ovP').textContent=`投進 ${makes} / ${shots} 球，命中率 ${shots?Math.round(makes/shots*100):0}%，最長連進 ${bestStreak} 球。`;
+    $('ovR').hidden=!rec;$('go').textContent='再玩一次';$('ov').hidden=false;$('go').focus({preventScroll:true});
+  },1200);
+}
+function shoot(vz,vx){
+  if(state!=='play'||cool>0)return;
+  vz+=(vzIdeal-vz)*0.4;               // a little arcade-style forgiveness
+  const vxI=hx/((D-Z0)/vz);vx+=(vxI-vx)*0.45;
+  balls.push({x:0,y:Y0,z:Z0,py:Y0,vx,vy:vz*RATIO,vz,ang:0,spin:-(6+vz*2),scored:0,missed:0,rim:0,board:0,ground:0,fire:streak>=3,age:0,tr:[]});
+  shots++;cool=COOL;sfx.toss();stats();
+}
+
+/* ---------- input ---------- */
+let pts=null;
+cv.addEventListener('pointerdown',e=>{if(state!=='play')return;A();try{cv.setPointerCapture(e.pointerId)}catch(_){}pts=[[e.clientX,e.clientY,e.timeStamp]];e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(pts)pts.push([e.clientX,e.clientY,e.timeStamp])});
+cv.addEventListener('pointerup',e=>{
+  if(!pts)return;pts.push([e.clientX,e.clientY,e.timeStamp]);
+  const end=pts[pts.length-1];let i=pts.length-1;while(i>0&&end[2]-pts[i-1][2]<=120)i--;
+  if(i===pts.length-1)i=Math.max(0,i-1);
+  const st=pts[i],dy=end[1]-st[1],dx=end[0]-st[0],dt=Math.max(16,end[2]-st[2])/1000;pts=null;
+  if(-dy<18)return;
+  const s=Math.min(9,(-dy/H)/dt),vz=1.5+s*0.45;
+  shoot(vz,(dx/-dy)*vz*1.1);
+});
+cv.addEventListener('pointercancel',()=>pts=null);
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='BUTTON'&&(e.code==='Space'||e.code==='Enter'))return;
+  if(e.code==='Enter'&&state!=='play'){e.preventDefault();start();return}
+  if(state!=='play')return;
+  if(e.code==='Space'){e.preventDefault();kbUsed=true;if(!charging&&cool<=0){charging=true;pw=0;pdir=1}}
+  if(e.code==='ArrowLeft'){e.preventDefault();kbUsed=true;aimK=Math.max(-1,aimK-.1)}
+  if(e.code==='ArrowRight'){e.preventDefault();kbUsed=true;aimK=Math.min(1,aimK+.1)}
+});
+addEventListener('keyup',e=>{if(e.code==='Space'&&charging){e.preventDefault();charging=false;shoot(2.2+pw*2.6,aimK*1.2)}});
+$('go').onclick=start;
+$('restart').onclick=()=>{if(state==='play'||state==='over')start()};
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent='音效：'+(muted?'關':'開');$('mute').setAttribute('aria-pressed',muted)};
+
+/* ---------- physics ---------- */
+function step(b,h){
+  b.vy-=G*h;b.x+=b.vx*h;b.y+=b.vy*h;b.z+=b.vz*h;
+  // rim: nearest point on the hoop circle
+  const dx=b.x-hx,dz=b.z-D,d=Math.hypot(dx,dz)||1e-6,px=hx+dx/d*RR,pz=D+dz/d*RR;
+  let nx=b.x-px,ny=b.y-HR,nz=b.z-pz;const nd=Math.hypot(nx,ny,nz);
+  if(nd<BR&&nd>0){nx/=nd;ny/=nd;nz/=nd;const pen=BR-nd;b.x+=nx*pen;b.y+=ny*pen;b.z+=nz*pen;
+    const vn=b.vx*nx+b.vy*ny+b.vz*nz;if(vn<0){const j=-1.5*vn;b.vx+=j*nx;b.vy+=j*ny;b.vz+=j*nz;b.vx*=.92;b.vz*=.92;if(vn<-.5){b.rim++;sfx.rim()}}}
+  // backboard
+  if(b.vz>0&&b.z+BR>BBZ&&b.z<BBZ+.12&&Math.abs(b.x-hx)<BW+BR*.5&&b.y>BB0-BR&&b.y<BB1+BR){b.z=BBZ-BR;b.vz*=-.5;b.vx*=.85;b.board=1;sfx.board()}
+  if(b.z+BR>ZB){b.z=ZB-BR;b.vz=-Math.abs(b.vz)*.4}
+  if(Math.abs(b.x)+BR>XW){b.x=Math.sign(b.x)*(XW-BR);b.vx*=-.5}
+  if(b.y<BR){b.y=BR;if(b.vy<-1)sfx.bounce(-b.vy);b.vy=-b.vy*.5;b.vx*=.85;b.vz*=.85;b.ground=1}
+  if(b.ground)b.vz-=1.8*h;           // ramp rolls the ball back
+  if(!b.scored&&b.py>HR&&b.y<=HR&&Math.hypot(b.x-hx,b.z-D)<RR-.04&&state==='play')made(b);
+  if(b.ground&&!b.scored&&!b.missed&&state==='play'){b.missed=1;if(streak>=3)pop('火球熄滅');streak=0}
+  b.py=b.y;
+}
+function made(b){
+  b.scored=1;makes++;streak++;bestStreak=Math.max(bestStreak,streak);
+  let p=time<=15?3:2;if(b.fire)p++;score+=p;netKick=1;flash=1;sfx.swish();
+  pop((!b.rim&&!b.board?'空心！':'')+'+'+p);
+  if(streak===3)pop('火球模式！',1);
+  stats();
+}
+
+/* ---------- update ---------- */
+function update(dt){
+  clock+=dt;flash=Math.max(0,flash-dt*1.4);netKick=Math.max(0,netKick-dt*2.2);cool-=dt;
+  if(state==='play'){
+    const pt=time;time-=dt;elapsed=60-time;
+    if(elapsed>=30&&!moving){moving=true;pop('籃框開始移動！',1)}
+    if(pt>15&&time<=15)pop('加分時段 每球 3 分',1);
+    if(time>0&&time<5&&Math.ceil(time)!==Math.ceil(pt))sfx.beep();
+    if(time<=0){time=0;end()}
+  }
+  hx=moving?.38*Math.sin((elapsed-30)*1.3):hx*.9;
+  if(charging){pw+=pdir*dt*1.15;if(pw>1){pw=1;pdir=-1}if(pw<0){pw=0;pdir=1}}
+  for(const b of balls){const n=8;for(let i=0;i<n;i++)step(b,dt/n);b.ang+=b.spin*dt;b.age+=dt;b.tr.push([b.x,b.y,b.z]);if(b.tr.length>9)b.tr.shift()}
+  balls=balls.filter(b=>b.age<6&&!(b.ground&&b.z<-.15));
+  for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<1.4);
+}
+
+/* ---------- drawing ---------- */
+const poly=(pts,fill)=>{ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill()};
+const line=(a,b)=>{ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)};
+function room(){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2a0d10');g.addColorStop(1,'#120607');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const zf=.05,top=3.4;
+  // back wall
+  const bw=ctx.createRadialGradient(P(0,2.4,ZB).x,P(0,2.4,ZB).y,10,P(0,2.4,ZB).x,P(0,2.4,ZB).y,H*.4);
+  bw.addColorStop(0,'#5a1418');bw.addColorStop(1,'#25080a');
+  poly([P(-XW,0,ZB),P(XW,0,ZB),P(XW,top,ZB),P(-XW,top,ZB)],bw);
+  // side walls with cage mesh
+  for(const s of[-1,1]){
+    poly([P(s*XW,0,zf),P(s*XW,0,ZB),P(s*XW,top,ZB),P(s*XW,top,zf)],'#1c0709');
+    ctx.beginPath();ctx.strokeStyle='rgba(255,255,255,.09)';ctx.lineWidth=1;
+    for(let z=zf;z<=ZB+.01;z+=.25)line(P(s*XW,0,z),P(s*XW,top,z));
+    for(let y=0;y<=top+.01;y+=.25)line(P(s*XW,y,zf),P(s*XW,y,ZB));
+    ctx.stroke();
+  }
+  ctx.beginPath();ctx.strokeStyle='rgba(255,255,255,.07)';
+  for(let x=-XW;x<=XW+.01;x+=.25)line(P(x,0,ZB),P(x,top,ZB));
+  for(let y=0;y<=top+.01;y+=.25)line(P(-XW,y,ZB),P(XW,y,ZB));ctx.stroke();
+  // wood ramp
+  const fl=ctx.createLinearGradient(0,P(0,0,ZB).y,0,H);fl.addColorStop(0,'#a8642c');fl.addColorStop(1,'#e0a35c');
+  poly([P(-XW,0,zf),P(XW,0,zf),P(XW,0,ZB),P(-XW,0,ZB)],fl);
+  ctx.beginPath();ctx.strokeStyle='rgba(80,35,10,.35)';for(let x=-XW+.2;x<XW;x+=.2)line(P(x,0,zf),P(x,0,ZB));ctx.stroke();
+  // free-throw style line on the ramp
+  ctx.beginPath();ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;line(P(-XW,0,2.1),P(XW,0,2.1));ctx.stroke();
+}
+function backboard(){
+  const a=P(hx-BW,BB1,BBZ),b=P(hx+BW,BB0,BBZ);
+  // pole/bracket
+  ctx.fillStyle='#3a3a3a';const m=P(hx,BB1,BBZ+.15);ctx.fillRect(m.x-4,m.y-30,8,30);
+  ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);
+  ctx.lineWidth=Math.max(3,a.k*.035);ctx.strokeStyle='#d0141f';ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);
+  const c=P(hx-.25,HR+.45,BBZ),d=P(hx+.25,HR+.06,BBZ);ctx.lineWidth=Math.max(2,a.k*.025);ctx.strokeRect(c.x,c.y,d.x-c.x,d.y-c.y);
+  // bracket to rim
+  const r0=P(hx,HR,D+RR),r1=P(hx,HR,BBZ);ctx.beginPath();ctx.strokeStyle='#8c8c8c';ctx.lineWidth=4;line(r0,r1);ctx.stroke();
+}
+function rim(front){
+  ctx.beginPath();let first=true;
+  for(let i=0;i<=36;i++){const a=i/36*Math.PI*2,z=D+Math.sin(a)*RR;if(front?z>D+.001:z<D-.001){first=true;continue}
+    const p=P(hx+Math.cos(a)*RR,HR,z);first?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);first=false}
+  const k=P(hx,HR,D).k;ctx.lineWidth=Math.max(3,k*.03);ctx.strokeStyle=front?'#ff5a1f':'#c23d12';ctx.lineCap='round';ctx.stroke();
+}
+function net(){
+  const n=14,drop=.42+netKick*.1,flare=netKick*.04,top=[],mid=[],bot=[];
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2,w=Math.sin(clock*9+i)*netKick*.02;
+    top.push(P(hx+Math.cos(a)*RR,HR,D+Math.sin(a)*RR));
+    mid.push(P(hx+Math.cos(a+.22)*(RR*.78+flare),HR-drop*.5,D+Math.sin(a+.22)*(RR*.78+flare)));
+    bot.push(P(hx+Math.cos(a)*(.13+flare)+w,HR-drop,D+Math.sin(a)*(.13+flare)))}
+  ctx.beginPath();ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.3;
+  for(let i=0;i<n;i++){const j=(i+1)%n;line(top[i],mid[i]);line(top[j],mid[i]);line(mid[i],bot[i]);line(mid[i],bot[j])}
+  ctx.stroke();
+}
+function ball(x,y,z,ang,fire,lift){
+  const p=P(x,y,z),r=BR*p.k,yy=p.y+(lift||0);
+  ctx.save();
+  if(fire){ctx.shadowColor='#ff6a00';ctx.shadowBlur=r*1.2}
+  const g=ctx.createRadialGradient(p.x-r*.35,yy-r*.4,r*.1,p.x,yy,r);
+  g.addColorStop(0,fire?'#ffd08a':'#ffab63');g.addColorStop(.55,fire?'#ff5a12':'#e8621f');g.addColorStop(1,'#8a2e0a');
+  ctx.beginPath();ctx.arc(p.x,yy,r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();ctx.shadowBlur=0;
+  ctx.clip();ctx.translate(p.x,yy);ctx.rotate(ang);ctx.strokeStyle='rgba(40,15,5,.85)';ctx.lineWidth=Math.max(1,r*.07);ctx.beginPath();
+  ctx.moveTo(-r,0);ctx.lineTo(r,0);ctx.moveTo(0,-r);ctx.lineTo(0,r);ctx.stroke();
+  ctx.beginPath();ctx.arc(-r*1.45,0,r*1.05,-.8,.8);ctx.stroke();ctx.beginPath();ctx.arc(r*1.45,0,r*1.05,Math.PI-.8,Math.PI+.8);ctx.stroke();
+  ctx.restore();
+}
+function shadow(b){const s=P(b.x,0,b.z),r=BR*s.k,a=Math.max(0,.45-b.y*.12);ctx.beginPath();ctx.ellipse(s.x,s.y,r*1.1,r*.35,0,0,Math.PI*2);ctx.fillStyle=`rgba(0,0,0,${a})`;ctx.fill()}
+function drawBall(b){
+  if(b.fire)for(let i=0;i<b.tr.length-1;i++){const t=b.tr[i],p=P(t[0],t[1],t[2]);ctx.beginPath();ctx.arc(p.x,p.y,BR*p.k*(i/b.tr.length),0,Math.PI*2);ctx.fillStyle=`rgba(255,${120+i*10},30,${i/b.tr.length*.45})`;ctx.fill()}
+  ball(b.x,b.y,b.z,b.ang,b.fire);
+}
+function led(txt,x,y,size,ghost){ctx.font=`${size}px Bungee, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#2c0606';ctx.fillText(ghost,x,y);ctx.shadowColor='#ff2a1a';ctx.shadowBlur=size*.35;ctx.fillStyle='#ff3b2f';ctx.fillText(txt,x,y);ctx.shadowBlur=0}
+function hud(){
+  const x0=W*.05,x1=W*.95,y0=H*.018,y1=H*.19,w=x1-x0,h=y1-y0;
+  ctx.fillStyle='#7a0a10';ctx.beginPath();ctx.roundRect(x0-6,y0-4,w+12,h+8,16);ctx.fill();
+  ctx.fillStyle='#0b0606';ctx.beginPath();ctx.roundRect(x0,y0+8,w,h-16,10);ctx.fill();
+  // chasing bulbs
+  const n=Math.max(8,Math.round(w/26));
+  for(let i=0;i<n;i++){const bx=x0+12+i*(w-24)/(n-1);for(const by of[y0+2,y1-2]){
+    const on=flash>0?Math.floor(clock*14)%2===i%2:RM?true:(Math.floor(clock*5)+i)%3===0;
+    ctx.beginPath();ctx.arc(bx,by,3.4,0,Math.PI*2);ctx.fillStyle=on?'#fff4c4':'#a8323a';ctx.shadowColor='#ffe08a';ctx.shadowBlur=on?8:0;ctx.fill();ctx.shadowBlur=0}}
+  const lab=Math.max(11,H*.022),cyl=y0+8+lab*1.1,num=h*.42,cyn=cyl+lab*.6+num*.6;
+  ctx.font=`500 ${lab}px "Noto Sans TC", sans-serif`;ctx.fillStyle='#e9c0bd';ctx.textAlign='center';ctx.textBaseline='middle';
+  const cols=[[x0+w*.18,'時間'],[x0+w*.5,'得分'],[x0+w*.82,'最高']];
+  for(const[c,t]of cols)ctx.fillText(t,c,cyl);
+  const tt=Math.ceil(time);
+  led(String(tt).padStart(2,'0'),cols[0][0],cyn,num*.8,'88');
+  led(String(score).padStart(3,'0'),cols[1][0],cyn,num,'888');
+  led(String(Math.max(best,score)).padStart(3,'0'),cols[2][0],cyn,num*.8,'888');
+  if(state==='play'&&time<=15&&Math.floor(clock*3)%2===0){ctx.font=`900 ${lab}px "Noto Sans TC", sans-serif`;ctx.fillStyle='#ffd36b';ctx.fillText('加分時段',cols[0][0],y1-lab*1.1)}
+  if(streak>=3){ctx.font=`900 ${lab}px "Noto Sans TC", sans-serif`;ctx.fillStyle='#ff9a3c';ctx.fillText(`火球 ×${streak}`,cols[2][0],y1-lab*1.1)}
+}
+function tray(){
+  const y=H*.93,g=ctx.createLinearGradient(0,y,0,H);g.addColorStop(0,'#e2262f');g.addColorStop(1,'#7d0a10');
+  ctx.fillStyle=g;ctx.fillRect(0,y,W,H-y);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(0,y,W,3);
+}
+function kbUI(){
+  if(!kbUsed||state!=='play')return;
+  const s=P(0,Y0,Z0),e=P(aimK*.5,Y0+.6,Z0+.8);
+  ctx.beginPath();ctx.setLineDash([6,6]);ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=3;line(s,e);ctx.stroke();ctx.setLineDash([]);
+  const bx=W*.88,by0=H*.62,by1=H*.9,bw=14;
+  ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(bx,by0,bw,by1-by0);
+  const sw=(vzIdeal-2.2)/2.6;ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(bx,by1-(sw+.09)*(by1-by0),bw,.18*(by1-by0));
+  ctx.fillStyle='#ff8a2a';ctx.fillRect(bx,by1-pw*(by1-by0),bw,pw*(by1-by0));
+  ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(bx,by0,bw,by1-by0);
+}
+function popups(){
+  const h=P(hx,HR+.55,D);
+  pops.forEach((p,i)=>{const a=Math.min(1,(1.4-p.t)*2.5),sz=p.big?Math.max(22,H*.05):Math.max(18,H*.04);
+    ctx.globalAlpha=a;ctx.font=`900 ${sz}px "Noto Sans TC", sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+    const y=(p.big?H*.48:h.y)-p.t*40-i*4;ctx.lineWidth=6;ctx.strokeStyle='#8e0c13';ctx.strokeText(p.txt,p.big?cx:h.x,y);ctx.fillStyle='#fff';ctx.fillText(p.txt,p.big?cx:h.x,y)});
+  ctx.globalAlpha=1;
+}
+function draw(){
+  if(!W)return;
+  room();
+  const far=balls.filter(b=>b.z>=D).sort((a,b)=>b.z-a.z),near=balls.filter(b=>b.z<D).sort((a,b)=>b.z-a.z);
+  balls.forEach(shadow);
+  backboard();rim(false);far.forEach(drawBall);net();rim(true);near.forEach(drawBall);
+  tray();
+  if(state!=='over'){const lift=Math.max(0,cool/COOL)*BR*P(0,Y0,Z0).k*2.4;ball(0,Y0,Z0,0,streak>=3,lift)}
+  kbUI();hud();popups();
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+document.fonts&&document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>
